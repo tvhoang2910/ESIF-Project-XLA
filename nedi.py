@@ -57,8 +57,8 @@ def EDI_upscale(img, m):
         for j in range(h):
             imgo[2 * i][2 * j] = img[i][j]
 
-    y = np.zeros((m ** 2, 1))  # pixels in the window
-    C = np.zeros((m ** 2, 4))  # interpolation neighbours of each pixel in the window
+    y = np.zeros((m**2, 1))  # pixels in the window
+    C = np.zeros((m**2, 4))  # interpolation neighbours of each pixel in the window
 
     # Reconstruct the points with the form of (2*i+1,2*j+1)
     for i in range(math.floor(m / 2), w - math.floor(m / 2)):
@@ -75,9 +75,24 @@ def EDI_upscale(img, m):
 
             # calculating weights
             # a = (C^T * C)^(-1) * (C^T * y) = (C^T * C) \ (C^T * y)
-            a = np.matmul(np.matmul(np.linalg.pinv(np.matmul(np.transpose(C), C)), np.transpose(C)), y)
-            imgo[2 * i + 1][2 * j + 1] = np.matmul(
-                [imgo[2 * i][2 * j], imgo[2 * i + 2][2 * j], imgo[2 * i + 2][2 * j + 2], imgo[2 * i][2 * j + 2]], a)
+            a = np.matmul(
+                np.matmul(
+                    np.linalg.pinv(np.matmul(np.transpose(C), C)), np.transpose(C)
+                ),
+                y,
+            )
+            val = np.matmul(
+                np.array(
+                    [
+                        imgo[2 * i][2 * j],
+                        imgo[2 * i + 2][2 * j],
+                        imgo[2 * i + 2][2 * j + 2],
+                        imgo[2 * i][2 * j + 2],
+                    ]
+                ),
+                a,
+            )
+            imgo[2 * i + 1][2 * j + 1] = float(val.item())
 
     # Reconstructed the points with the forms of (2*i+1,2*j) and (2*i,2*j+1)
     for i in range(math.floor(m / 2), w - math.floor(m / 2)):
@@ -94,15 +109,42 @@ def EDI_upscale(img, m):
 
             # calculating weights
             # a = (C^T * C)^(-1) * (C^T * y) = (C^T * C) \ (C^T * y)
-            a = np.matmul(np.matmul(np.linalg.pinv(np.matmul(np.transpose(C), C)), np.transpose(C)), y)
-            imgo[2 * i + 1][2 * j] = np.matmul(
-                [imgo[2 * i][2 * j], imgo[2 * i + 1][2 * j - 1], imgo[2 * i + 2][2 * j], imgo[2 * i + 1][2 * j + 1]], a)
-            imgo[2 * i][2 * j + 1] = np.matmul(
-                [imgo[2 * i - 1][2 * j + 1], imgo[2 * i][2 * j], imgo[2 * i + 1][2 * j + 1], imgo[2 * i][2 * j + 2]], a)
+            a = np.matmul(
+                np.matmul(
+                    np.linalg.pinv(np.matmul(np.transpose(C), C)), np.transpose(C)
+                ),
+                y,
+            )
+            val1 = np.matmul(
+                np.array(
+                    [
+                        imgo[2 * i][2 * j],
+                        imgo[2 * i + 1][2 * j - 1],
+                        imgo[2 * i + 2][2 * j],
+                        imgo[2 * i + 1][2 * j + 1],
+                    ]
+                ),
+                a,
+            )
+            imgo[2 * i + 1][2 * j] = float(val1.item())
+            val2 = np.matmul(
+                np.array(
+                    [
+                        imgo[2 * i - 1][2 * j + 1],
+                        imgo[2 * i][2 * j],
+                        imgo[2 * i + 1][2 * j + 1],
+                        imgo[2 * i][2 * j + 2],
+                    ]
+                ),
+                a,
+            )
+            imgo[2 * i][2 * j + 1] = float(val2.item())
 
     # Fill the rest with bilinear interpolation
     np.clip(imgo, 0, 255.0, out=imgo)
-    imgo_bilinear = cv2.resize(img, dsize=(h * 2, w * 2), interpolation=cv2.INTER_LINEAR)
+    imgo_bilinear = cv2.resize(
+        img, dsize=(h * 2, w * 2), interpolation=cv2.INTER_LINEAR
+    )
     imgo[imgo == 0] = imgo_bilinear[imgo == 0]
 
     return imgo.astype(img.dtype)
@@ -130,8 +172,11 @@ def EDI_predict(img, m, s):
         # Downscale to the expected size with linear interpolation
         linear_factor = 1 / s / math.pow(2, n)
         if linear_factor != 1:
-            img = cv2.resize(img, dsize=(int(h / linear_factor), int(w / linear_factor)),
-                             interpolation=cv2.INTER_LINEAR).astype(output_type)
+            img = cv2.resize(
+                img,
+                dsize=(int(h / linear_factor), int(w / linear_factor)),
+                interpolation=cv2.INTER_LINEAR,
+            ).astype(output_type)
 
         for i in range(n):
             img = EDI_downscale(img)
@@ -139,7 +184,9 @@ def EDI_predict(img, m, s):
 
     elif s < 2:
         # Linear Interpolation is enough for upscaling not over 2
-        return cv2.resize(img, dsize=(int(h * s), int(w * s)), interpolation=cv2.INTER_LINEAR).astype(output_type)
+        return cv2.resize(
+            img, dsize=(int(h * s), int(w * s)), interpolation=cv2.INTER_LINEAR
+        ).astype(output_type)
 
     else:
         # Calculate how many times to do the EDI upscaling
@@ -154,5 +201,8 @@ def EDI_predict(img, m, s):
 
         # Update new shape
         w, h = img.shape
-        return cv2.resize(img, dsize=(int(h * linear_factor), int(w * linear_factor)),
-                          interpolation=cv2.INTER_LINEAR).astype(output_type)
+        return cv2.resize(
+            img,
+            dsize=(int(h * linear_factor), int(w * linear_factor)),
+            interpolation=cv2.INTER_LINEAR,
+        ).astype(output_type)
